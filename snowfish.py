@@ -33,14 +33,16 @@ def legalMoves(snowballs, ducks):
     return movesOutput
 
 
-moveLimit = 6
+def scoreFunction(score):
+    return score**3 if score < 0 else score / 3
+
+
+moveLimit = 30
 
 movesSearched = 0
 # totalMoves = (2 * 10 * 5) ** 2 * moveLimit
 totalMoves = 1_023_000
 start = datetime.now()
-
-oppAccuracy = 0.5  # a multiplier given to the worst moves for the opponent
 
 interval = (
     10**0
@@ -118,9 +120,10 @@ def move(
     global movesSearched
     if not movesSearched % (totalMoves // 100 * interval):
         avg = max(1, movesSearched // (datetime.now() - start).total_seconds())
+        print(" " * 69, end="\r")
         print(
-            f"searching\t{movesSearched}/{totalMoves}\t{round((movesSearched*100)/(totalMoves), 2)}%\t{avg}/s\t{(totalMoves - movesSearched)//avg}s left",
-            flush=True,
+            f"searching\t{movesSearched}/{totalMoves}\t{round((movesSearched*100)/(totalMoves), 2)}%\t{avg}/s\t{round((totalMoves - movesSearched)/avg, 1)}s left",
+            end="\r",
         )
     movesSearched += 1
 
@@ -141,7 +144,7 @@ def move(
     if cachedMove := queryStrategy(
         moveCount, selfScore, selfSnowballs, selfDucks, oppScore, oppSnowballs, oppDucks
     ):
-        return cachedMove["score"]
+        return cachedMove["moveScore"]
 
     selfLegalMoves = legalMoves(selfSnowballs, selfDucks)
     oppLegalMoves = legalMoves(oppSnowballs, oppDucks)
@@ -149,8 +152,7 @@ def move(
     turnMoves = {}
 
     for i in selfLegalMoves:
-        turnMoves[i] = {}
-        lowScore = 999
+        # lowScore = 999
         moveScore = 0
         for j in oppLegalMoves:
             selfScoreDiff = 1 if i == moves["T"] and j == moves["R"] else 0
@@ -170,31 +172,27 @@ def move(
                 moveCount + 1,
             )
 
-            lowScore = min(result, lowScore)
-            moveScore += result
+            # lowScore = min(result, lowScore)
+            moveScore += scoreFunction(result)
 
-        turnMoves[i]["score"] = lowScore
-        turnMoves[i]["moveScore"] = moveScore / len(oppLegalMoves)
+        if not (i == "T" and selfScore == 2 and oppScore == 2 and selfSnowballs <= 1):
+            turnMoves[i] = {"moveScore": moveScore / len(oppLegalMoves)}
+        else:
+            turnMoves[i] = {"moveScore": -1}
 
     # bestMove = max(
     #     sorted(turnMoves.keys(), key=lambda x: turnMoves[x]["moveScore"]),
     #     key=lambda x: turnMoves[x]["score"],
     # )
 
-    highestScore = -99999
     highestMoveScore = -99999
     bestMove = []
     for k, v in turnMoves.items():
-        if v["score"] > highestScore:
+        if v["moveScore"] > highestMoveScore:
             bestMove = [k]
-            highestScore = v["score"]
             highestMoveScore = v["moveScore"]
-        elif v["score"] == highestScore:
-            if v["moveScore"] > highestMoveScore:
-                bestMove = [k]
-                highestMoveScore = v["moveScore"]
-            elif v["moveScore"] == highestMoveScore:
-                bestMove.append(k)
+        elif v["moveScore"] == highestMoveScore:
+            bestMove.append(k)
 
     queryStrategy(
         moveCount,
@@ -206,7 +204,6 @@ def move(
         oppDucks,
         object={
             "bestMove": bestMove,
-            "score": highestScore,
             "moveScore": highestMoveScore,
             # "gameState": {
             #     "moves": moveCount,
@@ -220,12 +217,13 @@ def move(
         },
     )
 
-    return highestScore
+    return highestMoveScore
 
 
 # print(move(3, 1, 5, 3, 1, 5, 13))
 move(0, 1, 0, 0, 1, 0, 0)
-with open("./data", "w") as file:
-    file.write(str(strategy))
 
-print(f"finished searching {movesSearched} moves in {datetime.now() - start}")
+print("\nwriting result to data file")
+with open("./data", "w") as file:
+    file.write(str(outputStrategy))
+    print(f"finished searching {movesSearched} moves in {datetime.now() - start}")
